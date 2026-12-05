@@ -146,7 +146,7 @@ smsSendMessage() {
 # Returns 0 on success.
 #
 processCommand() {
-  if [[ "${1}" == "-v" ]] ; then mode=validate ; shift ; fi
+  if [[ "${1}" == "-v" ]] ; then mode=validate ; shift ; else mode=process ; fi
 
   if [[ "${1}" != "" ]] ; then
     for command in $(grep -Eo '[^[:digit:]]+[[:digit:]]+' <<<"${1}" ) ; do 
@@ -161,7 +161,7 @@ processCommand() {
                 echo "${state}" | xargs -I {} mosquitto_pub -h ${2} -u ${3} -P ${4} -t "${topic}" -m "{}"
               done
             fi
-          else return 3 ; fi
+          else retrun 3 ; fi
         else return 2 ; fi
       else return 1 ; fi
     done
@@ -190,7 +190,7 @@ if [[ "${MESSAGE}" == "" ]] ; then
           if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
             [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
             processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
-            smsSendMessage ${MODEM_URL} ${message_sender} "Command completed"
+            smsSendMessage ${MODEM_URL} ${message_sender} "${message_content} command complete"
           else
             [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: ignoring message '${message_content}' from unauthorised sender ${message_sender}"
           fi
