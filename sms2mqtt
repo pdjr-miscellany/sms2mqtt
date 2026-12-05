@@ -177,12 +177,16 @@ processCommand() {
 if [[ "${MESSAGE}" == "" ]] ; then
   echo "${MY_NAME}: polling ${MODEM_URL} every ${SLEEP} seconds (ctrl-C to exit)"
   while true ; do
+    # If getting messages from modem is successful
     if MESSAGE_COLLECTION_STRING=$(smsFetchMessages ${MODEM_URL}) ; then
+      # If there are any messages
       if [[ "${MESSAGE_COLLECTION_STRING}" != "" ]] ; then
         IFS=";" read -ra MESSAGE_COLLECTION <<<"${MESSAGE_COLLECTION_STRING}"
         [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: fetched ${#MESSAGE_COLLECTION[@]} messages from modem at '${MODEM_URL}'"
+        # Iterate over all messages
         for message in "${MESSAGE_COLLECTION[@]}" ; do
           IFS=' ' read -r message_id message_sender message_content <<<${message}
+          # If message is from an authorised sender
           if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
             [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
             processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
@@ -190,9 +194,8 @@ if [[ "${MESSAGE}" == "" ]] ; then
           else
             [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: ignoring message '${message_content}' from unauthorised sender ${message_sender}"
           fi
-          if ! smsDeleteMessage ${MODEM_URL} ${message_id} ; then
-            [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error sensing response"
-          fi
+          [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: deleting processed message"
+          smsDeleteMessage ${MODEM_URL} ${message_id}
         done
       fi
     else
