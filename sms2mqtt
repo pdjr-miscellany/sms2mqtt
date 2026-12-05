@@ -1,30 +1,21 @@
 #!/bin/bash
 ########################################################################
-# NAME
-#   sms2mqtt [option...] [command]
-# DESCRIPTION
-#   Update an MQTT topic from an SMS message retrieved from a 4G/5G
-#   modem or passed as <command>.
-# OPTIONS
-#   --broker url (also -b url)
-#   <url> referencing the MQTT broker to be updated by <command>.
-#   --help (also -h)
-#   Display (this) help.
-#   --modem url (also -m url)
-#   <url> referencing the modem to be interrogated
-#   --verbose (also -h)
-# AUTHOR 
-#   Paul Reeve <preeve_at_pdjr_dot_eu>
+# sms2mqtt (c) 2026 Paul Reeve
+# 
+# Update an MQTT topic from a message passed on the command line or
+# retrieved from an SMS modem.
+# 
+# sms2mqtt [-b mosquitto_uri] [-h] [-m modem_uri] [-v] [message]
 
 ########################################################################
-# Add the numbers of cellphones that can use the service.
+# The numbers of cellphones that can use the service.
 #
 declare -A ACCEPT_FROM
 ACCEPT_FROM["+33782781245"]=1
 ACCEPT_FROM["+447786528092"]=1
 
 ########################################################################
-# List of SMS command codes and associated MQTT topics.
+# SMS command codes and associated MQTT topics.
 #
 declare -A COMMANDS
 COMMANDS["AL"]="switch/anchor_light"
@@ -40,22 +31,17 @@ COMMANDS["SL"]="switch/stern_light"
 COMMANDS["WL"]="switch/wheelhouse_lights"
 
 ########################################################################
-
-COMMAND=
-MODEM_URL=http://192.168.3.1
-MODEM_USERID=
-MODEM_PASSWD=
-MOSQUITTO_URL=192.168.1.2
-MOSQUITTO_USERID=preeve
-MOSQUITTO_PASSWD=samsam
+# Option defaults
+#
+BROKER_URI=preeve:samsam@192.168.1.2
+MESSAGE=
+MODEM_URI=http://192.168.3.1
 
 while [ "${1}" != "" ] ; do
   case ${1} in
     --broker | -b)
       shift
-      IFS='@' read -r creds url <<<${1}
-      MOSQUITTO_URL="${url:-$creds}"
-      if [[ "$url" != "" ]] ; then IFS=':' read -r MOSQUITTO_USERID MOSQUITTO_PASSWD <<<${creds} ; fi
+      BROKER_URI="${1}"
       ;;
     --help | -h)
       ${TAC} ${0} | ${SED} '/^$/,$d' | ${TAC} | cut -c 3-
@@ -63,22 +49,27 @@ while [ "${1}" != "" ] ; do
       ;;
     --modem | -m)
       shift
-      IFS='@' read -r creds url <<<${1}
-      MODEM_URL="${url:-$creds}"
-      if [[ "$url" != "" ]] ; then IFS=':' read -r MODEM_USERID MODEM_PASSWD <<<${creds} ; fi
+      MODEM_URI="${1}"
       ;;
     --verbose | -v)
       VERBOSE=yes
       ;;
     *)
-      COMMAND=${1}
+      MESSAGE="${1}"
       ;;
   esac
   shift
 done
 
+IFS='@' read -r userinfo url <<<${BROKER_URI}
+BROKER_URL="${url:-$userinfo}"
+if [[ "$url" != "" ]] ; then IFS=':' read -r BROKER_USERID BROKER_PASSWD <<<${userinfo} ; fi
+
+IFS='@' read -r userinfo url <<<${MODEM_URI}
+MODEM_URL="${url:-$userinfo}"
+if [[ "$url" != "" ]] ; then IFS=':' read -r MODEM_USERID MODEM_PASSWD <<<${userinfo} ; fi
+
 MY_NAME=$(basename ${0})
-MESSAGES=()
 
 ########################################################################
 # smsFetchMessages modem_ip
@@ -169,19 +160,19 @@ processCommand() {
 }
 
 ########################################################################
-# If COMMAND is specified then just process it, otherwise recover any
-# available SMS messages from the modem and process each one as if it
-# contains a command before deleting it from the modem.
+# If MESSAGE is specified then just process it, otherwise recover any
+# available SMS messages from the modem and process each one before
+# deleting it from the modem.
 #
-if [[ "${COMMAND}" == "" ]] ; then
-  if MESSAGE_STRING=$(smsFetchMessages ${MODEM_URL}) ; then   
-    IFS=";" read -ra MESSAGES <<<"${MESSAGE_STRING}"
-    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: fetched ${#MESSAGES[@]} messages from modem at ${MODEM_URL}"
-    for message in "${MESSAGES[@]}" ; do
+if [[ "${MESSAGE}" == "" ]] ; then
+  if MESSAGE_COLLECTION_STRING=$(smsFetchMessages ${MODEM_URL}) ; then   
+    IFS=";" read -ra MESSAGE_COLLECTION <<<"${MESSAGE_COLLECTION_STRING}"
+    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: fetched ${#MESSAGE_COLLECTION[@]} messages from modem at '${MODEM_URL}'"
+    for message in "${MESSAGE_COLLECTION[@]}" ; do
       IFS=' ' read -r message_id message_sender message_content <<<${message}
       if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
         [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
-        processCommand -v "${message_content}" && processCommand "${message_content}" ${MOSQUITTO_URL} ${MOSQUITTO_USERID} ${MOSQUITTO_PASSWD}
+        processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
         if smsSendMessage ${MODEM_URL} ${message_sender} "Command completed" ; then
           echo "."
         else
@@ -198,5 +189,22 @@ if [[ "${COMMAND}" == "" ]] ; then
     [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error fetching messages"
   fi 
 else
-  processCommand -v "${COMMAND}" && processCommand "${COMMAND}" ${MOSQUITTO_URL} ${MOSQUITTO_USERID} ${MOSQUITTO_PASSWD}
+  processCommand -v "${MESSAGE}" && processCommand "${MESSAGE}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
 fi
+
+########################################################################
+# NAME
+#   sms2mqtt [option...] [command]
+# DESCRIPTION
+#   Update an MQTT topic from an SMS message retrieved from a 4G/5G
+#   modem or passed as <command>.
+# OPTIONS
+#   --broker url (also -b url)
+#   <url> referencing the MQTT broker to be updated by <command>.
+#   --help (also -h)
+#   Display (this) help.
+#   --modem url (also -m url)
+#   <url> referencing the modem to be interrogated
+#   --verbose (also -h)
+# AUTHOR 
+#   Paul Reeve <preeve_at_pdjr_dot_eu>
