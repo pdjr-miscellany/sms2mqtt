@@ -36,7 +36,10 @@ COMMANDS["WL"]="switch/wheelhouse_lights"
 BROKER_URI=preeve:samsam@192.168.1.2
 MESSAGE=
 MODEM_URI=http://192.168.3.1
+SLEEP=0
 VERBOSE=no
+
+MY_NAME=$(basename ${0})
 
 while [ "${1}" != "" ] ; do
   case ${1} in
@@ -51,6 +54,13 @@ while [ "${1}" != "" ] ; do
     --modem | -m)
       shift
       MODEM_URI="${1}"
+      ;;
+    --sleep | -s)
+      shift
+      if [[ ${1} =~ ^[0-9]+$ ]] ; then SLEEP=${1} ; else
+        echo "${MY_NAME}: invalid argument to sleep
+        exit 1
+      fi
       ;;
     --verbose | -v)
       VERBOSE=yes
@@ -70,7 +80,6 @@ IFS='@' read -r userinfo url <<<${MODEM_URI}
 MODEM_URL="${url:-$userinfo}"
 if [[ "$url" != "" ]] ; then IFS=':' read -r MODEM_USERID MODEM_PASSWD <<<${userinfo} ; fi
 
-MY_NAME=$(basename ${0})
 
 ########################################################################
 # smsFetchMessages modem_ip
@@ -166,29 +175,32 @@ processCommand() {
 # deleting it from the modem.
 #
 if [[ "${MESSAGE}" == "" ]] ; then
-  if MESSAGE_COLLECTION_STRING=$(smsFetchMessages ${MODEM_URL}) ; then   
-    IFS=";" read -ra MESSAGE_COLLECTION <<<"${MESSAGE_COLLECTION_STRING}"
-    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: fetched ${#MESSAGE_COLLECTION[@]} messages from modem at '${MODEM_URL}'"
-    for message in "${MESSAGE_COLLECTION[@]}" ; do
-      IFS=' ' read -r message_id message_sender message_content <<<${message}
-      if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
-        [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
-        processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
-        if smsSendMessage ${MODEM_URL} ${message_sender} "Command completed" ; then
-          echo "."
+  while true ; do
+    if MESSAGE_COLLECTION_STRING=$(smsFetchMessages ${MODEM_URL}) ; then   
+      IFS=";" read -ra MESSAGE_COLLECTION <<<"${MESSAGE_COLLECTION_STRING}"
+      [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: fetched ${#MESSAGE_COLLECTION[@]} messages from modem at '${MODEM_URL}'"
+      for message in "${MESSAGE_COLLECTION[@]}" ; do
+        IFS=' ' read -r message_id message_sender message_content <<<${message}
+        if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
+          [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
+          processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
+          if smsSendMessage ${MODEM_URL} ${message_sender} "Command completed" ; then
+            echo "."
+          else
+            [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error sending response"
+          fi
         else
-          [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error sending response"
+          [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: ignoring message '${message_content}' from unauthorised sender ${message_sender}"
         fi
-      else
-        [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: ignoring message '${message_content}' from unauthorised sender ${message_sender}"
-      fi
-      if ! smsDeleteMessage ${MODEM_URL} ${message_id} ; then
-        [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error sensing response"
-      fi
-    done
-  else
-    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error fetching messages"
-  fi 
+        if ! smsDeleteMessage ${MODEM_URL} ${message_id} ; then
+          [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error sensing response"
+        fi
+      done
+    else
+      [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error fetching messages"
+    fi
+    if [[ ${SLEEP} -ne 0 ]] ; then sleep ${SLEEP} ; fi
+  done 
 else
   processCommand -v "${MESSAGE}" && processCommand "${MESSAGE}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
 fi
