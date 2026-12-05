@@ -36,7 +36,7 @@ COMMANDS["WL"]="switch/wheelhouse_lights"
 BROKER_URI=preeve:samsam@192.168.1.2
 MESSAGE=
 MODEM_URI=http://192.168.3.1
-SLEEP=0
+SLEEP=10
 VERBOSE=no
 
 MY_NAME=$(basename ${0})
@@ -58,7 +58,7 @@ while [ "${1}" != "" ] ; do
     --sleep | -s)
       shift
       if [[ ${1} =~ ^[0-9]+$ ]] ; then SLEEP=${1} ; else
-        echo "${MY_NAME}: invalid argument to sleep
+        echo "${MY_NAME}: invalid argument to sleep"
         exit 1
       fi
       ;;
@@ -97,7 +97,7 @@ smsFetchMessages() {
           MESSAGE_COUNT=${BASH_REMATCH[1]}
           if [[ ${MESSAGE_COUNT} -ne 0 ]] ; then
             echo $(echo ${MESSAGES} | xmlstarlet sel  -T -t -m "//Message" -v "Index" -o " " -v "Phone" -o " " -v "Content" -o ";" -n)
-          else return 5 ; fi 
+          fi 
         else return 4 ; fi
       else return 3 ; fi
     else return 2 ; fi
@@ -175,6 +175,7 @@ processCommand() {
 # deleting it from the modem.
 #
 if [[ "${MESSAGE}" == "" ]] ; then
+  echo "${MY_NAME}: polling ${MODEM_URL} every ${SLEEP} seconds (ctrl-C to exit)"
   while true ; do
     if MESSAGE_COLLECTION_STRING=$(smsFetchMessages ${MODEM_URL}) ; then   
       IFS=";" read -ra MESSAGE_COLLECTION <<<"${MESSAGE_COLLECTION_STRING}"
@@ -184,11 +185,7 @@ if [[ "${MESSAGE}" == "" ]] ; then
         if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
           [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
           processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
-          if smsSendMessage ${MODEM_URL} ${message_sender} "Command completed" ; then
-            echo "."
-          else
-            [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error sending response"
-          fi
+          smsSendMessage ${MODEM_URL} ${message_sender} "Command completed"
         else
           [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: ignoring message '${message_content}' from unauthorised sender ${message_sender}"
         fi
@@ -199,7 +196,7 @@ if [[ "${MESSAGE}" == "" ]] ; then
     else
       [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error fetching messages"
     fi
-    if [[ ${SLEEP} -ne 0 ]] ; then sleep ${SLEEP} ; fi
+    sleep ${SLEEP}
   done 
 else
   processCommand -v "${MESSAGE}" && processCommand "${MESSAGE}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
