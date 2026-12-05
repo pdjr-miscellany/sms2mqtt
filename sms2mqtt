@@ -36,6 +36,7 @@ COMMANDS["WL"]="switch/wheelhouse_lights"
 BROKER_URI=preeve:samsam@192.168.1.2
 MESSAGE=
 MODEM_URI=http://192.168.3.1
+VERBOSE=no
 
 while [ "${1}" != "" ] ; do
   case ${1} in
