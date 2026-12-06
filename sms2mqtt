@@ -31,6 +31,15 @@ COMMANDS["SL"]="switch/stern_light"
 COMMANDS["WL"]="switch/wheelhouse_lights"
 
 ########################################################################
+# SMS state codes and associated update values.
+#
+declare -A STATES
+STATES["1"]="1"
+STATES["ON"]="1"
+STATES["0"]="0"
+STATES["OFF"]="0"
+
+########################################################################
 # Option defaults
 #
 BROKER_URI=preeve:samsam@192.168.1.2
@@ -96,7 +105,7 @@ smsFetchMessages() {
         if [[ ${MESSAGES} =~ Count.(.*)..Count ]] ; then 
           MESSAGE_COUNT=${BASH_REMATCH[1]}
           if [[ ${MESSAGE_COUNT} -ne 0 ]] ; then
-            echo $(echo ${MESSAGES} | xmlstarlet sel  -T -t -m "//Message" -v "Index" -o " " -v "Phone" -o " " -v "Content" -o ";" -n)
+            echo $(echo ${MESSAGES} | xmlstarlet sel  -T -t -m "//Message" -v "Index" -o "," -v "Phone" -o "," -v "Content" -o ";" -n)
           fi 
         else return 4 ; fi
       else return 3 ; fi
@@ -141,6 +150,30 @@ smsSendMessage() {
 }
 
 ########################################################################
+# getCommandTopic command
+#
+getTopicNames() {
+  target=${1# *}
+  if ([[ $COMMANDS[${target^^}]]]) ; then
+    echo ${COMMANDS[${target^^}]}
+    return 0
+  fi
+  return 1
+}
+
+########################################################################
+# getCommandState command
+#
+getTopicValue() {
+  state=${1##* }
+  if [[ ${STATES[${state^^}]} ]] ; then
+    echo ${STATES[${state^^}]}
+    return 0
+  fi
+  return 1
+}
+
+########################################################################
 # processCommand -v command
 # processCommand command url userid passwd
 # Returns 0 on success.
@@ -150,17 +183,12 @@ processCommand() {
 
   if [[ "${1}" != "" ]] ; then
     for command in $(grep -Eo '[^[:digit:]]+[[:digit:]]+' <<<"${1}" ) ; do 
-      entity=${command/[^[:alpha:]]}
-      state=${command##*[!0-9]}
-      if [[ "${entity}" != "" ]] && [[ "${state}" != "" ]] ; then
-        if [[ ${COMMANDS[${entity}]} ]] ; then
-          if [[ "${state}" =~ ^(0|1)$ ]] ; then
-            if [[ "${mode}" != "validate" ]] ; then
-              IFS=' ' read -ra topics <<<"${COMMANDS[${entity}]}"
-              for topic in "${topics[@]}" ; do
-                echo "${state}" | xargs -I {} mosquitto_pub -h ${2} -u ${3} -P ${4} -t "${topic}" -m "{}"
-              done
-            fi
+      if topic_names=$(getTopicNames "${command}") ; then # got a topic
+        if topic_value=$(getTopicValue "${command}"); then # got a state
+          if [[ "${mode}" != "validate" ]] ; then
+            for topic_name in ${topic_names} ; do
+              echo "${topic_value}" | xargs -I {} mosquitto_pub -h ${2} -u ${3} -P ${4} -t "${topic_name}" -m "{}"
+            done
           else return 3 ; fi
         else return 2 ; fi
       else return 1 ; fi
@@ -185,7 +213,7 @@ if [[ "${MESSAGE}" == "" ]] ; then
         [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: fetched ${#MESSAGE_COLLECTION[@]} messages from modem"
         # Iterate over all messages
         for message in "${MESSAGE_COLLECTION[@]}" ; do
-          IFS=' ' read -r message_id message_sender message_content <<<${message}
+          IFS=',' read -r message_id message_sender message_content <<<${message}
           # If message is from an authorised sender
           if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
             [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
