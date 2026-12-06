@@ -191,7 +191,7 @@ if [[ "${MESSAGE}" == "" ]] ; then
             [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
             processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
             exitcode=$?
-            smsSendMessage ${MODEM_URL} ${message_sender} "${message_content} command complete (result = ${exitcode})"
+            [[ ${exitcode} -ne 0 ]] && smsSendMessage ${MODEM_URL} ${message_sender} "${message_content} command failed with error ${exitcode}"
           else
             [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: ignoring message '${message_content}' from unauthorised sender ${message_sender}"
           fi
@@ -207,7 +207,7 @@ if [[ "${MESSAGE}" == "" ]] ; then
 else
   processCommand -v "${MESSAGE}" && processCommand "${MESSAGE}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
   exitcode=$?
-  [[ $exitcode -ne 0 ]] && echo "${MY_NAME}: command completed with error ${exitcode}"
+  [[ $exitcode -ne 0 ]] && echo "${MY_NAME}: command failed with error ${exitcode}"
 fi
 
 ########################################################################
