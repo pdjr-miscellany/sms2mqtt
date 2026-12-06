@@ -30,6 +30,13 @@ COMMANDS["PROPANE ISOLATOR"]="switch/propane_isolator"
 COMMANDS["STERN LIGHT"]="switch/stern_light"
 COMMANDS["WHEELHOUSE LIGHTS"]="switch/wheelhouse_lights"
 
+declare -A ABBREVIATED_COMMANDS=()
+for key in "${!COMMANDS[@]}" ; do
+  abbreviated_key=""
+  for word in ${key} ; do abbreviated_key+="${word:0:1}" ; done
+  ABBREVIATED_COMMANDS+=([$abbreviated_key]="${COMMANDS[$key]}")
+done
+
 ########################################################################
 # SMS state codes and associated update values.
 #
@@ -75,7 +82,8 @@ while [ "${1}" != "" ] ; do
       VERBOSE=yes
       ;;
     *)
-      MESSAGE="${1}"
+      MESSAGE="$1 $2 $3 $4"
+      break
       ;;
   esac
   shift
@@ -153,10 +161,16 @@ smsSendMessage() {
 # getCommandTopic command
 #
 getTopicNames() {
-  target=${1# *}
-  if ([[ $COMMANDS[${target^^}]]]) ; then
-    echo ${COMMANDS[${target^^}]}
+  read -ra words <<< "${1}"
+  target="${words[*]:0:${#words[@]}-1}"
+  if [[ ${COMMANDS["${target^^}"]} ]] ; then
+    echo ${COMMANDS["${target^^}"]}
     return 0
+  else
+    if [[ ${ABBREVIATED_COMMANDS["${target^^}"]} ]] ; then
+      echo ${ABBREVIATED_COMMANDS["${target^^}"]}
+      return 0
+    fi
   fi
   return 1
 }
@@ -165,9 +179,10 @@ getTopicNames() {
 # getCommandState command
 #
 getTopicValue() {
-  state=${1##* }
-  if [[ ${STATES[${state^^}]} ]] ; then
-    echo ${STATES[${state^^}]}
+  read -ra words <<< "${1}"
+  target="${words[-1]}"
+  if [[ ${STATES[${target^^}]} ]] ; then
+    echo ${STATES[${target^^}]}
     return 0
   fi
   return 1
@@ -182,17 +197,16 @@ processCommand() {
   if [[ "${1}" == "-v" ]] ; then mode=validate ; shift ; else mode=process ; fi
 
   if [[ "${1}" != "" ]] ; then
-    for command in $(grep -Eo '[^[:digit:]]+[[:digit:]]+' <<<"${1}" ) ; do 
-      if topic_names=$(getTopicNames "${command}") ; then # got a topic
-        if topic_value=$(getTopicValue "${command}"); then # got a state
-          if [[ "${mode}" != "validate" ]] ; then
-            for topic_name in ${topic_names} ; do
-              echo "${topic_value}" | xargs -I {} mosquitto_pub -h ${2} -u ${3} -P ${4} -t "${topic_name}" -m "{}"
-            done
-          else return 3 ; fi
-        else return 2 ; fi
-      else return 1 ; fi
-    done
+    if topic_names=$(getTopicNames "${1}") ; then # got a topic
+      if topic_value=$(getTopicValue "${1}"); then # got a state
+        if [[ "${mode}" != "validate" ]] ; then
+	  IFS=' ' read -ra topics <<< "${topic_names}"
+          for topic in "${topics[@]}" ; do
+            echo "${topic_value}" | xargs -I {} mosquitto_pub -h ${2} -u ${3} -P ${4} -t "${topic}" -m "{}"
+          done
+        fi
+      else return 3 ; fi
+    else return 2 ; fi
   else return 1 ; fi
   return 0
 }
