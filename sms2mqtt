@@ -159,6 +159,8 @@ smsSendMessage() {
 
 ########################################################################
 # getCommandTopic command
+# Echoes the mqtt topic associated with command in either its full or
+# abbreviated form. Returns 0 on success. 
 #
 getTopicNames() {
   read -ra words <<< "${1}"
@@ -177,7 +179,7 @@ getTopicNames() {
 
 ########################################################################
 # getCommandState command
-#
+# Echoes the mqtt value specified by command. Retuens 0 on success.
 getTopicValue() {
   read -ra words <<< "${1}"
   target="${words[-1]}"
