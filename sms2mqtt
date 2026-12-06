@@ -18,17 +18,17 @@ ACCEPT_FROM["+447786528092"]=1
 # SMS command codes and associated MQTT topics.
 #
 declare -A COMMANDS
-COMMANDS["AL"]="switch/anchor_light"
-COMMANDS["B"]="switch/boiler"
-COMMANDS["CH"]="switch/boiler switch/circulation_pump"
-COMMANDS["CL"]="switch/courtesy_lights"
-COMMANDS["CP"]="switch/circulation_pump"
-COMMANDS["DP"]="switch/discharge_pump"
-COMMANDS["IH"]="switch/immersion_heater_1kw"
-COMMANDS["NL"]="switch/navigation_lights"
-COMMANDS["PI"]="switch/propane_isolator"
-COMMANDS["SL"]="switch/stern_light"
-COMMANDS["WL"]="switch/wheelhouse_lights"
+COMMANDS["ANCHOR LIGHT"]="switch/anchor_light"
+COMMANDS["BOILER"]="switch/boiler"
+COMMANDS["CENTRAL HEATING"]="switch/boiler switch/circulation_pump"
+COMMANDS["COURTESY LIGHTS"]="switch/courtesy_lights"
+COMMANDS["CIRCULATION PUMPS"]="switch/circulation_pump"
+COMMANDS["DISCHARGE PUMP"]="switch/discharge_pump"
+COMMANDS["IMMERSION HEATER"]="switch/immersion_heater_1kw"
+COMMANDS["NAVIGATION LIGHTS"]="switch/navigation_lights"
+COMMANDS["PROPANE ISOLATOR"]="switch/propane_isolator"
+COMMANDS["STERN LIGHT"]="switch/stern_light"
+COMMANDS["WHEELHOUSE LIGHTS"]="switch/wheelhouse_lights"
 
 ########################################################################
 # SMS state codes and associated update values.
