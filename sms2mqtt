@@ -102,74 +102,6 @@ while [ "${1}" != "" ] ; do
   shift
 done
 
-IFS='@' read -r userinfo url <<<${BROKER_URI}
-BROKER_URL="${url:-$userinfo}"
-if [[ "$url" != "" ]] ; then IFS=':' read -r BROKER_USERID BROKER_PASSWD <<<${userinfo} ; fi
-
-IFS='@' read -r userinfo url <<<${MODEM_URI}
-MODEM_URL="${url:-$userinfo}"
-if [[ "$url" != "" ]] ; then IFS=':' read -r MODEM_USERID MODEM_PASSWD <<<${userinfo} ; fi
-
-
-########################################################################
-# smsFetchMessages modem_ip
-# Returns 0 on success and writes the message list to STDOUT.
-#
-smsFetchMessages() {
-  if [[ "${1}" != "" ]] ; then 
-    SESTOK=$(curl -s "${1}/api/webserver/SesTokInfo")
-    if [[ ${SESTOK} != *"<error>"* ]] ; then
-      COOKIE=$(echo "$SESTOK" | sed -n 's:.*<SesInfo>\(.*\)</SesInfo>.*:\1:p')
-      TOKEN=$(echo "$SESTOK" | sed -n 's:.*<TokInfo>\(.*\)</TokInfo>.*:\1:p')
-      MESSAGES=$(curl -s -X POST "${1}/api/sms/sms-list" -H "Cookie: $COOKIE" -H "__RequestVerificationToken: $TOKEN" -H "Content-Type: application/x-www-form-urlencoded; charset=UTF-8" --data-raw '<?xml version="1.0" encoding="UTF-8"?><request><PageIndex>1</PageIndex><ReadCount>20</ReadCount><BoxType>1</BoxType><SortType>0</SortType><Ascending>0</Ascending><UnreadPreferred>0</UnreadPreferred></request>')
-      if [[ ${MESSAGES} != *"<error>"* ]] ; then
-        if [[ ${MESSAGES} =~ Count.(.*)..Count ]] ; then 
-          MESSAGE_COUNT=${BASH_REMATCH[1]}
-          if [[ ${MESSAGE_COUNT} -ne 0 ]] ; then
-            echo $(echo ${MESSAGES} | xmlstarlet sel  -T -t -m "//Message" -v "Index" -o "," -v "Phone" -o "," -v "Content" -o ";" -n)
-          fi 
-        else return 4 ; fi
-      else return 3 ; fi
-    else return 2 ; fi
-  else return 1 ; fi
-  return 0
-}
-
-########################################################################
-# smsDeleteMessage modem_ip message_id
-# Returns 0 on success.
-#
-smsDeleteMessage() {
-  if [[ "${1}" != "" ]] && [[ "${2}" != "" ]] ; then 
-    SESTOK=$(curl -s "${1}/api/webserver/SesTokInfo")
-    if [[ ${SESTOK} != *"<error>"* ]] ; then 
-      COOKIE=$(echo "$SESTOK" | sed -n 's:.*<SesInfo>\(.*\)</SesInfo>.*:\1:p')
-      TOKEN=$(echo "$SESTOK" | sed -n 's:.*<TokInfo>\(.*\)</TokInfo>.*:\1:p')
-      xml=$(curl -s -X POST "${1}/api/sms/delete-sms" -H "Cookie: $COOKIE" -H "__RequestVerificationToken: $TOKEN" -H "Content-Type: application/x-www-form-urlencoded; charset=UTF-8" --data-raw "<?xml version='1.0' encoding='UTF-8'?><request><Index>${2}</Index></request>")
-      if [[ ${xml} == *"<error>"* ]] ; then return 3 ; fi
-    else return 2 ; fi
-  else return 1 ; fi
-  return 0
-} 
-
-########################################################################
-# smsSendMessage modem_ip phone message
-# Returns 0 on success.
-#
-smsSendMessage() {
-  if [[ "${1}" != "" ]] || [[ "${2}" != "" ]] || [[ "${3}" != "" ]] ; then 
-    SESTOK=$(curl -s "${1}/api/webserver/SesTokInfo")
-    if [[ ${SESTOK} != *"<error>"* ]] ; then
-      COOKIE=$(echo "$SESTOK" | sed -n 's:.*<SesInfo>\(.*\)</SesInfo>.*:\1:p')
-      TOKEN=$(echo "$SESTOK" | sed -n 's:.*<TokInfo>\(.*\)</TokInfo>.*:\1:p')
-      DATE=$(date '+%Y-%m-%d %T')
-      xml=$(curl -s -X POST "${1}/api/sms/send-sms" -H "Cookie: ${COOKIE}" -H "__RequestVerificationToken: ${TOKEN}" -H "Content-Type: text/xml" --data "<?xml version='1.0' encoding='UTF-8'?><request><Index>-1</Index><Phones><Phone>${2}</Phone></Phones><Sca></Sca><Content>${3}</Content><Length>-1</Length><Reserved>1</Reserved><Date>${DATE}</Date></request>")
-      if [[ ${xml} == *"<error>"* ]] ; then return 3 ; fi
-    else return 2 ; fi
-  else return 1 ; fi
-  return 0
-}
-
 ########################################################################
 # getCommandTopic command
 # Echoes the mqtt topic associated with command in either its full or
@@ -215,9 +147,9 @@ processCommand() {
     if topic_names=$(getTopicNames "${1}") ; then # got a topic
       if topic_value=$(getTopicValue "${1}"); then # got a state
         if [[ "${mode}" != "validate" ]] ; then
-	        IFS=' ' read -ra topics <<< "${topic_names}"
+          IFS=' ' read -ra topics <<< "${topic_names}"
           for topic in "${topics[@]}" ; do
-            echo "${topic_value}" | xargs -I {} mosquitto_pub -h ${2} -u ${3} -P ${4} -t "${topic}" -m "{}"
+            echo "${topic} ${topic_value}"
           done
         fi
       else return 3 ; fi
@@ -226,60 +158,17 @@ processCommand() {
   return 0
 }
 
-########################################################################
-# If MESSAGE is specified then just process it, otherwise recover any
-# available SMS messages from the modem and process each one before
-# deleting it from the modem.
-#
-if [[ "${MESSAGE}" == "" ]] ; then
-  echo "${MY_NAME}: polling modem every ${SLEEP} seconds (ctrl-C to exit)"
-  while true ; do
-    # If getting messages from modem is successful
-    if MESSAGE_COLLECTION_STRING=$(smsFetchMessages ${MODEM_URL}) ; then
-      # If there are any messages
-      if [[ "${MESSAGE_COLLECTION_STRING}" != "" ]] ; then
-        IFS=";" read -ra MESSAGE_COLLECTION <<<"${MESSAGE_COLLECTION_STRING}"
-        [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: fetched ${#MESSAGE_COLLECTION[@]} messages from modem"
-        # Iterate over all messages
-        for message in "${MESSAGE_COLLECTION[@]}" ; do
-          IFS=',' read -r message_id message_sender message_content <<<${message}
-          # If message is from an authorised sender
-          if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
-            [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}"
-            processCommand -v "${message_content}" && processCommand "${message_content}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
-            exitcode=$?
-            [[ ${exitcode} -ne 0 ]] && smsSendMessage ${MODEM_URL} ${message_sender} "${message_content} command failed with error ${exitcode}"
-          else
-            [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: ignoring message '${message_content}' from unauthorised sender ${message_sender}"
-          fi
-          [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: deleting processed message from modem"
-          smsDeleteMessage ${MODEM_URL} ${message_id}
-        done
-      fi
-    else
-      [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error fetching messages"
+while IFS= read -r line ; do
+  IFS=' ' read -ra message_tokens <<<${line}
+  message_id=${message_tokens[0]}
+  message_sender=${message_tokens[1]}
+  message_content=${message_tokens[@]:2}
+  
+  # If message is from an authorised sender
+  if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
+    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}" >&2
+    if processCommand -v "${message_content}" ; then
+      echo $(processCommand "${message_content}")
     fi
-    sleep ${SLEEP}
-  done 
-else
-  processCommand -v "${MESSAGE}" && processCommand "${MESSAGE}" ${BROKER_URL} ${BROKER_USERID} ${BROKER_PASSWD}
-  exitcode=$?
-  [[ $exitcode -ne 0 ]] && echo "${MY_NAME}: command failed with error ${exitcode}"
-fi
-
-########################################################################
-# NAME
-#   sms2mqtt [option...] [command]
-# DESCRIPTION
-#   Update an MQTT topic from an SMS message retrieved from a 4G/5G
-#   modem or passed as <command>.
-# OPTIONS
-#   --broker url (also -b url)
-#   <url> referencing the MQTT broker to be updated by <command>.
-#   --help (also -h)
-#   Display (this) help.
-#   --modem url (also -m url)
-#   <url> referencing the modem to be interrogated
-#   --verbose (also -h)
-# AUTHOR 
-#   Paul Reeve <preeve_at_pdjr_dot_eu>
+  fi
+done

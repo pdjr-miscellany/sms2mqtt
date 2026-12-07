@@ -9,6 +9,7 @@
 # Option defaults
 #
 DAEMON=
+EXPUNGE=no
 MESSAGE=
 MODEM=http://192.168.3.1
 PHONE=
@@ -19,16 +20,22 @@ while [ "${1}" != "" ] ; do
   case ${1} in
     --daemon | -d)
       shift
-      if [[ ${1} =~ ^[0-9]+$ ]] ; then DAEMON=${1} ; else
+      if [[ ${1} =~ ^[0-9]+$ ]] ; then
+        DAEMON=${1}
+        EXPUNGE=yes
+      else
         echo "${MY_NAME}: invalid argument to daemon"
         exit 1
       fi
       ;;
+    --expunge | -e)
+      EXPUNGE=yes
+      ;;
     --help | -h)
-      echo "usage: sms [-d interval] [-m modem] [-h] [phone message]"
+      echo "usage: sms [-d interval] [-e] [-h] [-m modem] [phone message]"
       echo -n "defaults: "
       if [[ "${DAEMON}" == "" ]] ; then echo -n "no daemon, " ; else echo -n "daemon (poll ${DAEMON}s), " ; fi
-      if [[ "${MODEM}" == "" ]] ; then echo -n "no default modem" ; else echo -n "default modem = ${MODEM}" ; fi
+      if [[ "${MODEM}" == "" ]] ; then echo -n "no modem" ; else echo -n "default modem = ${MODEM}" ; fi
       echo ""
       exit 0
       ;;
@@ -46,7 +53,7 @@ while [ "${1}" != "" ] ; do
           exit 1
         fi
       else
-        MESSAGE="'$*'"
+        MESSAGE="$*"
         break
       fi
       ;;
@@ -66,6 +73,7 @@ if [[ "$url" != "" ]] ; then IFS=':' read -r MODEM_USERID MODEM_PASSWD <<<${user
 # Returns 0 on success and writes the message list to STDOUT.
 #
 smsFetchMessages() {
+  retval=""
   if [[ "${1}" != "" ]] ; then 
     SESTOK=$(curl -s "${1}/api/webserver/SesTokInfo")
     if [[ ${SESTOK} != *"<error>"* ]] ; then
@@ -76,12 +84,13 @@ smsFetchMessages() {
         if [[ ${MESSAGES} =~ Count.(.*)..Count ]] ; then 
           MESSAGE_COUNT=${BASH_REMATCH[1]}
           if [[ ${MESSAGE_COUNT} -ne 0 ]] ; then
-            echo $(echo ${MESSAGES} | xmlstarlet sel  -T -t -m "//Message" -v "Index" -o " " -v "Phone" -o " " -v "Content" -n)
+            retval="$(echo ${MESSAGES} | xmlstarlet sel  -T -t -m "//Message" -v "Index" -o " " -v "Phone" -o " " -v "Content" -o "|")"
           fi 
         else return 4 ; fi
       else return 3 ; fi
     else return 2 ; fi
   else return 1 ; fi
+  echo "${retval}"
   return 0
 }
 
@@ -120,21 +129,19 @@ smsSendMessage() {
   return 0
 }
 
-echoMessages() {
-  if [[ "${1}" != "" ]] ; then
-  if message_string=$(smsFetchMessages ${1}) ; then
-    read -ra message_array <<<"${message_string}"
-    for message in "${message_array[@]}" ; do
-      echo "${message}"
-    done
-  fi
-}
-
 ########################################################################
 #
 while true ; do
-  if [[ "${PHONE}" == "" ]]
-    if message_string=$(smsFetchMessages ${MODEM_URL}) ; then echo -e "${message_string}" ; fi
+  if [[ "${PHONE}" == "" ]] ; then
+    if message_string=$(smsFetchMessages ${MODEM_URL}) ; then 
+      IFS='|' read -ra message_array <<<"${message_string}"
+      for message in "${message_array[@]}" ; do
+        echo "${message}"
+        if [[ "${EXPUNGE}" == "yes" ]] ; then
+          smsDeleteMessage ${MODEM_URL} ${message%% *}
+        fi
+      done
+    fi
   else
     smsSendMessage ${MODEM_URL} ${PHONE} "${MESSAGE}"
   fi
