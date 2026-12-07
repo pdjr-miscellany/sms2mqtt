@@ -5,6 +5,11 @@
 # Update an MQTT topic from a message passed on the command line or
 # retrieved from an SMS modem.
 # 
+# sms
+# sms phone message
+# sms -b broker
+# sms -b broker message
+#
 # sms2mqtt [-b mosquitto_uri] [-h] [-m modem_uri] [-v] [message]
 
 ########################################################################
@@ -52,6 +57,7 @@ STATES["OFF"]="0"
 BROKER_URI=preeve:samsam@192.168.1.2
 MESSAGE=
 MODEM_URI=http://192.168.3.1
+PHONE=
 SLEEP=10
 VERBOSE=no
 
@@ -70,6 +76,13 @@ while [ "${1}" != "" ] ; do
     --modem | -m)
       shift
       MODEM_URI="${1}"
+      ;;
+    --phone | -p)
+      shift
+      if [[ ${1} =~ ^\+?[0-9]+$ ]] ; then PHONE=${1} ; else
+        echo "${MY_NAME}: invalid argument to phone"
+        exit 1
+      fi
       ;;
     --sleep | -s)
       shift

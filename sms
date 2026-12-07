@@ -1,0 +1,143 @@
+#!/bin/bash
+########################################################################
+# sms (c) 2026 Paul Reeve
+# 
+# Retrieve or send SMS messages.
+# sms [-d interval] [-m modem] [-h] [phone message]
+
+########################################################################
+# Option defaults
+#
+DAEMON=
+MESSAGE=
+MODEM=http://192.168.3.1
+PHONE=
+
+MY_NAME=$(basename ${0})
+
+while [ "${1}" != "" ] ; do
+  case ${1} in
+    --daemon | -d)
+      shift
+      if [[ ${1} =~ ^[0-9]+$ ]] ; then DAEMON=${1} ; else
+        echo "${MY_NAME}: invalid argument to daemon"
+        exit 1
+      fi
+      ;;
+    --help | -h)
+      echo "usage: sms [-d interval] [-m modem] [-h] [phone message]"
+      echo -n "defaults: "
+      if [[ "${DAEMON}" == "" ]] ; then echo -n "no daemon, " ; else echo -n "daemon (poll ${DAEMON}s), " ; fi
+      if [[ "${MODEM}" == "" ]] ; then echo -n "no default modem" ; else echo -n "default modem = ${MODEM}" ; fi
+      echo ""
+      exit 0
+      ;;
+    --modem | -m)
+      shift
+      MODEM="${1}"
+      ;;
+    --verbose | -v)
+      VERBOSE=yes
+      ;;
+    *)
+      if [[ ${PHONE} == "" ]] ; then
+        if [[ ${1} =~ ^\+?[0-9]+$ ]] ; then PHONE=${1} ; else
+          echo "${MY_NAME}: invalid argument to phone"
+          exit 1
+        fi
+      else
+        MESSAGE="'$*'"
+        break
+      fi
+      ;;
+  esac
+  shift
+done
+
+if [[ "${MODEM}" == "" ]] ; then echo "error: no default modem and none specified" ; exit 1 ; fi
+if [[ "${PHONE}" != "" ]] && [[ "${MESSAGE}" == "" ]] ; then "error: no message specified" ; exit 1 ; fi
+
+IFS='@' read -r userinfo url <<<${MODEM}
+MODEM_URL="${url:-$userinfo}"
+if [[ "$url" != "" ]] ; then IFS=':' read -r MODEM_USERID MODEM_PASSWD <<<${userinfo} ; fi
+
+########################################################################
+# smsFetchMessages modem_ip
+# Returns 0 on success and writes the message list to STDOUT.
+#
+smsFetchMessages() {
+  if [[ "${1}" != "" ]] ; then 
+    SESTOK=$(curl -s "${1}/api/webserver/SesTokInfo")
+    if [[ ${SESTOK} != *"<error>"* ]] ; then
+      COOKIE=$(echo "$SESTOK" | sed -n 's:.*<SesInfo>\(.*\)</SesInfo>.*:\1:p')
+      TOKEN=$(echo "$SESTOK" | sed -n 's:.*<TokInfo>\(.*\)</TokInfo>.*:\1:p')
+      MESSAGES=$(curl -s -X POST "${1}/api/sms/sms-list" -H "Cookie: $COOKIE" -H "__RequestVerificationToken: $TOKEN" -H "Content-Type: application/x-www-form-urlencoded; charset=UTF-8" --data-raw '<?xml version="1.0" encoding="UTF-8"?><request><PageIndex>1</PageIndex><ReadCount>20</ReadCount><BoxType>1</BoxType><SortType>0</SortType><Ascending>0</Ascending><UnreadPreferred>0</UnreadPreferred></request>')
+      if [[ ${MESSAGES} != *"<error>"* ]] ; then
+        if [[ ${MESSAGES} =~ Count.(.*)..Count ]] ; then 
+          MESSAGE_COUNT=${BASH_REMATCH[1]}
+          if [[ ${MESSAGE_COUNT} -ne 0 ]] ; then
+            echo $(echo ${MESSAGES} | xmlstarlet sel  -T -t -m "//Message" -v "Index" -o " " -v "Phone" -o " " -v "Content" -n)
+          fi 
+        else return 4 ; fi
+      else return 3 ; fi
+    else return 2 ; fi
+  else return 1 ; fi
+  return 0
+}
+
+########################################################################
+# smsDeleteMessage modem_ip message_id
+# Returns 0 on success.
+#
+smsDeleteMessage() {
+  if [[ "${1}" != "" ]] && [[ "${2}" != "" ]] ; then 
+    SESTOK=$(curl -s "${1}/api/webserver/SesTokInfo")
+    if [[ ${SESTOK} != *"<error>"* ]] ; then 
+      COOKIE=$(echo "$SESTOK" | sed -n 's:.*<SesInfo>\(.*\)</SesInfo>.*:\1:p')
+      TOKEN=$(echo "$SESTOK" | sed -n 's:.*<TokInfo>\(.*\)</TokInfo>.*:\1:p')
+      xml=$(curl -s -X POST "${1}/api/sms/delete-sms" -H "Cookie: $COOKIE" -H "__RequestVerificationToken: $TOKEN" -H "Content-Type: application/x-www-form-urlencoded; charset=UTF-8" --data-raw "<?xml version='1.0' encoding='UTF-8'?><request><Index>${2}</Index></request>")
+      if [[ ${xml} == *"<error>"* ]] ; then return 3 ; fi
+    else return 2 ; fi
+  else return 1 ; fi
+  return 0
+} 
+
+########################################################################
+# smsSendMessage modem_ip phone message
+# Returns 0 on success.
+#
+smsSendMessage() {
+  if [[ "${1}" != "" ]] || [[ "${2}" != "" ]] || [[ "${3}" != "" ]] ; then 
+    SESTOK=$(curl -s "${1}/api/webserver/SesTokInfo")
+    if [[ ${SESTOK} != *"<error>"* ]] ; then
+      COOKIE=$(echo "$SESTOK" | sed -n 's:.*<SesInfo>\(.*\)</SesInfo>.*:\1:p')
+      TOKEN=$(echo "$SESTOK" | sed -n 's:.*<TokInfo>\(.*\)</TokInfo>.*:\1:p')
+      DATE=$(date '+%Y-%m-%d %T')
+      xml=$(curl -s -X POST "${1}/api/sms/send-sms" -H "Cookie: ${COOKIE}" -H "__RequestVerificationToken: ${TOKEN}" -H "Content-Type: text/xml" --data "<?xml version='1.0' encoding='UTF-8'?><request><Index>-1</Index><Phones><Phone>${2}</Phone></Phones><Sca></Sca><Content>${3}</Content><Length>-1</Length><Reserved>1</Reserved><Date>${DATE}</Date></request>")
+      if [[ ${xml} == *"<error>"* ]] ; then return 3 ; fi
+    else return 2 ; fi
+  else return 1 ; fi
+  return 0
+}
+
+echoMessages() {
+  if [[ "${1}" != "" ]] ; then
+  if message_string=$(smsFetchMessages ${1}) ; then
+    read -ra message_array <<<"${message_string}"
+    for message in "${message_array[@]}" ; do
+      echo "${message}"
+    done
+  fi
+}
+
+########################################################################
+#
+while true ; do
+  if [[ "${PHONE}" == "" ]]
+    if message_string=$(smsFetchMessages ${MODEM_URL}) ; then echo -e "${message_string}" ; fi
+  else
+    smsSendMessage ${MODEM_URL} ${PHONE} "${MESSAGE}"
+  fi
+  if [[ "${DAEMON}" == "" ]] ; then exit 0 ; fi
+  sleep ${DAEMON}
+done
