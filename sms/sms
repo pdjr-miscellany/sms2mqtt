@@ -2,10 +2,9 @@
 ########################################################################
 # sms (c) 2026 Paul Reeve
 # 
-# Retrieve or send SMS messages.
-# sms -h
-# sms [-d interval] [-e] [-m modem]
-# sms [-d modem] phone message
+# sms -h                               # Display help
+# sms [-d interval] [-e] [-m modem]    # Retrieve SMS messages
+# sms [-d modem] phone message         # Send an SMS message
 
 ########################################################################
 # Option defaults
