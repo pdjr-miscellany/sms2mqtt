@@ -1,0 +1,14 @@
+[Unit]
+Description=SMS to MQTT service
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=1
+User=sms2mqtt
+ExecStart=/usr/local/bin/sms2mqtt
+
+[Install]
+WantedBy=multi-user.target
