@@ -202,7 +202,7 @@ processCommand() {
     if topic_names=$(getTopicNames "${1}") ; then # got a topic
       if topic_value=$(getTopicValue "${1}"); then # got a state
         if [[ "${mode}" != "validate" ]] ; then
-	  IFS=' ' read -ra topics <<< "${topic_names}"
+	        IFS=' ' read -ra topics <<< "${topic_names}"
           for topic in "${topics[@]}" ; do
             echo "${topic_value}" | xargs -I {} mosquitto_pub -h ${2} -u ${3} -P ${4} -t "${topic}" -m "{}"
           done
