@@ -1,11 +1,13 @@
 #!/bin/bash
 ########################################################################
-# sms2mqtt (c) 2026 Paul Reeve
+# mqtt (c) 2026 Paul Reeve
 # 
+# Map an arbitrary text (command) into an MQTT topic and value.
+#
 # Update an MQTT topic from a message passed on the command line or
 # retrieved from an SMS modem.
 # 
-# sms
+# smsmqtt
 # sms phone message
 # sms -b broker
 # sms -b broker message
@@ -24,7 +26,6 @@ ACCEPT_FROM["+447786528092"]=1
 #
 declare -A COMMANDS
 declare -A ABBREVIATED_COMMANDS
-
 
 ########################################################################
 # SMS state codes and associated update values.
@@ -143,8 +144,7 @@ processCommand() {
 }
 
 while IFS= read -r line ; do
-  IFS=' ' read -r message_id message_sender message_content <<<${line}
-  if processCommand -v "${message_content}" ; then
-    echo $(processCommand "${message_content}")
+  if processCommand -v "${line}" ; then
+    echo $(processCommand "${line}")
   fi
 done
