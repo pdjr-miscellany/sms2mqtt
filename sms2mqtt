@@ -23,24 +23,8 @@ ACCEPT_FROM["+447786528092"]=1
 # SMS command codes and associated MQTT topics.
 #
 declare -A COMMANDS
-COMMANDS["ANCHOR LIGHT"]="switch/anchor_light"
-COMMANDS["BOILER"]="switch/boiler"
-COMMANDS["CENTRAL HEATING"]="switch/boiler switch/circulation_pump"
-COMMANDS["COURTESY LIGHTS"]="switch/courtesy_lights"
-COMMANDS["CIRCULATION PUMPS"]="switch/circulation_pump"
-COMMANDS["DISCHARGE PUMP"]="switch/discharge_pump"
-COMMANDS["IMMERSION HEATER"]="switch/immersion_heater_1kw"
-COMMANDS["NAVIGATION LIGHTS"]="switch/navigation_lights"
-COMMANDS["PROPANE ISOLATOR"]="switch/propane_isolator"
-COMMANDS["STERN LIGHT"]="switch/stern_light"
-COMMANDS["WHEELHOUSE LIGHTS"]="switch/wheelhouse_lights"
+declare -A ABBREVIATED_COMMANDS
 
-declare -A ABBREVIATED_COMMANDS=()
-for key in "${!COMMANDS[@]}" ; do
-  abbreviated_key=""
-  for word in ${key} ; do abbreviated_key+="${word:0:1}" ; done
-  ABBREVIATED_COMMANDS+=([$abbreviated_key]="${COMMANDS[$key]}")
-done
 
 ########################################################################
 # SMS state codes and associated update values.
@@ -54,12 +38,10 @@ STATES["OFF"]="0"
 ########################################################################
 # Option defaults
 #
-BROKER_URI=preeve:samsam@192.168.1.2
-MESSAGE=
-MODEM_URI=http://192.168.3.1
-PHONE=
-SLEEP=10
-VERBOSE=no
+BROKER="preeve:samsam@192.168.1.2"
+REGEX="'^[a-z]*\/[a-z_]*$'"
+TOPICS="'switch/#'"
+VERBOSE="no"
 
 MY_NAME=$(basename ${0})
 
@@ -67,39 +49,39 @@ while [ "${1}" != "" ] ; do
   case ${1} in
     --broker | -b)
       shift
-      BROKER_URI="${1}"
+      BROKER=${1}
       ;;
     --help | -h)
       ${TAC} ${0} | ${SED} '/^$/,$d' | ${TAC} | cut -c 3-
       exit 0
       ;;
-    --modem | -m)
+    --regex | -r)
       shift
-      MODEM_URI="${1}"
+      REGEX=${1}
       ;;
-    --phone | -p)
+    --topics | -t)
       shift
-      if [[ ${1} =~ ^\+?[0-9]+$ ]] ; then PHONE=${1} ; else
-        echo "${MY_NAME}: invalid argument to phone"
-        exit 1
-      fi
-      ;;
-    --sleep | -s)
-      shift
-      if [[ ${1} =~ ^[0-9]+$ ]] ; then SLEEP=${1} ; else
-        echo "${MY_NAME}: invalid argument to sleep"
-        exit 1
-      fi
+      TOPICS=${1}
       ;;
     --verbose | -v)
       VERBOSE=yes
       ;;
     *)
-      MESSAGE="$1 $2 $3 $4"
       break
       ;;
   esac
   shift
+done
+
+IFS='@' read -r userinfo url <<<${BROKER}
+BROKER_URL="${url:-$userinfo}"
+if [[ "$url" != "" ]] ; then IFS=':' read -r BROKER_USERID BROKER_PASSWD <<<${userinfo} ; fi
+
+readarray -t lines <<< $(mosquitto_sub -h ${BROKER_URL} -u ${BROKER_USERID} -P ${BROKER_PASSWD} -t ${TOPICS} -F '%t' -W 1 | grep -e ${REGEX} | cut -d '/' --output-delimiter ' ' -f 1,2)
+for line in "${lines[@]}" ; do
+  key="${line%% *}" ; key="${key^^}"
+  value="${line}"
+  ABBREVIATED_COMMANDS[$key]="${value}"
 done
 
 ########################################################################
