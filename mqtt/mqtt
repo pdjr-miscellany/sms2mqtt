@@ -2,12 +2,20 @@
 ########################################################################
 # mqtt (c) 2026 Paul Reeve
 # 
-# Map an arbitrary text (command) into an MQTT topic and value.
+#  arbitrary text commands into an MQTT topic names and values.
 #
-# Update an MQTT topic from a message passed on the command line or
+# **mqtt** listens on stdin for a text command of the form
+# "target state" and maps it into an MQTT equivalent of the form
+# "topic state" For example:
+#
+#   $> echo "Central Heating on" | mqtt
+#   switch/central_heating 1
+#   $>
+#
+
 # retrieved from an SMS modem.
 # 
-# smsmqtt
+# mqtt [-b broker -t topics [r regex]]
 # sms phone message
 # sms -b broker
 # sms -b broker message
