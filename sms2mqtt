@@ -39,8 +39,8 @@ STATES["OFF"]="0"
 # Option defaults
 #
 BROKER="preeve:samsam@192.168.1.2"
-REGEX="'^[a-z]*\/[a-z_]*$'"
-TOPICS="'switch/#'"
+REGEX="^[a-z]*\/[a-z_]*$"
+TOPICS="switch/#"
 VERBOSE="no"
 
 MY_NAME=$(basename ${0})
@@ -77,27 +77,29 @@ IFS='@' read -r userinfo url <<<${BROKER}
 BROKER_URL="${url:-$userinfo}"
 if [[ "$url" != "" ]] ; then IFS=':' read -r BROKER_USERID BROKER_PASSWD <<<${userinfo} ; fi
 
-readarray -t lines <<< $(mosquitto_sub -h ${BROKER_URL} -u ${BROKER_USERID} -P ${BROKER_PASSWD} -t ${TOPICS} -F '%t' -W 1 | grep -e ${REGEX} | cut -d '/' --output-delimiter ' ' -f 1,2)
-for line in "${lines[@]}" ; do
-  key="${line%% *}" ; key="${key^^}"
-  value="${line}"
-  ABBREVIATED_COMMANDS[$key]="${value}"
+readarray -t lines <<< $(mosquitto_sub --quiet -h ${BROKER_URL} -u ${BROKER_USERID} -P ${BROKER_PASSWD} -t ${TOPICS} -F '%t' -W 1 | grep -e ${REGEX})
+for topic in "${lines[@]}" ; do
+  key="${topic#*/}" ; key="${key^^}" ; key=${key//_/ }
+  COMMANDS["${key}"]="${topic}"
+done
+
+for key in "${!COMMANDS[@]}" ; do
+  abbreviated_key=""
+  for word in ${key} ; do abbreviated_key+="${word:0:1}" ; done
+  ABBREVIATED_COMMANDS["${abbreviated_key}"]="${COMMANDS[$key]}"
 done
 
 ########################################################################
-# getCommandTopic command
-# Echoes the mqtt topic associated with command in either its full or
-# abbreviated form. Returns 0 on success. 
-#
+
 getTopicNames() {
-  read -ra words <<< "${1}"
+  read -ra words <<<"${1}"
   target="${words[*]:0:${#words[@]}-1}"
   if [[ ${COMMANDS["${target^^}"]} ]] ; then
     echo ${COMMANDS["${target^^}"]}
     return 0
   else
-    if [[ ${ABBREVIATED_COMMANDS["${target^^}"]} ]] ; then
-      echo ${ABBREVIATED_COMMANDS["${target^^}"]}
+    if [[ ${ABBREVIATED_COMMANDS[${target^^}]} ]] ; then
+      echo ${ABBREVIATED_COMMANDS[${target^^}]}
       return 0
     fi
   fi
@@ -141,16 +143,8 @@ processCommand() {
 }
 
 while IFS= read -r line ; do
-  IFS=' ' read -ra message_tokens <<<${line}
-  message_id=${message_tokens[0]}
-  message_sender=${message_tokens[1]}
-  message_content=${message_tokens[@]:2}
-  
-  # If message is from an authorised sender
-  if [[ ${ACCEPT_FROM[${message_sender}]} ]] ; then
-    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: processing message '${message_content}' from ${message_sender}" >&2
-    if processCommand -v "${message_content}" ; then
-      echo $(processCommand "${message_content}")
-    fi
+  IFS=' ' read -r message_id message_sender message_content <<<${line}
+  if processCommand -v "${message_content}" ; then
+    echo $(processCommand "${message_content}")
   fi
 done
