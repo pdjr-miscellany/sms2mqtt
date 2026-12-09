@@ -8,7 +8,7 @@ Type=simple
 Restart=always
 RestartSec=1
 User=sms2mqtt
-ExecStart=/usr/local/bin/sms2mqtt
+ExecStart=/bin/bash /usr/local/lib/sms2mqtt.sh
 
 [Install]
 WantedBy=multi-user.target
