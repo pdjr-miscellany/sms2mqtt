@@ -22,9 +22,8 @@ echo "switch central heating on" \
 | xargs -n 2 \
 | sh -c 'mosquitto_pub -h 192.168.1.1 -t ${0} -m ${1}'
 
-The mapping
-between input commands and ouput topics is maintained in a table which
-can be hard-coded in the script and extended, or built entirely,
+The mapping between input commands and ouput topics is maintained in a
+table which can be hard-coded in the script and extended, or built entirely,
 through inspection of topics on the target broker using the selection
 mechanism described below.
 
