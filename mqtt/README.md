@@ -12,7 +12,13 @@ mqtt - map arbitrary text commands into MQTT topics and values.
 Usage (1) displays a help message and reports the value of any inbuilt
 defaults.
 
-With no options, usage outputs a list of unread messages from the
+With no options, usage (2) starts a filter which accepts commands on
+standard input and outputs an associated topic and value. The mapping
+between commands and topics is maintained in a table which can be
+hard-coded in the script and extended through appropriate use of the
+command options.
+
+ list of unread messages from the
 internally configured default modem or, with the **-m** option, from
 *modem*. The **-e** option can be used to expunge read messages.
 
