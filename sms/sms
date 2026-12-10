@@ -132,20 +132,22 @@ smsSendMessage() {
 
 ########################################################################
 #
-while true ; do
-  if [[ "${PHONE}" == "" ]] ; then
-    if message_string=$(smsFetchMessages ${MODEM_URL}) ; then 
-      IFS='|' read -ra message_array <<<"${message_string}"
-      for message in "${message_array[@]}" ; do
-        echo "${message}"
-        if [[ "${EXPUNGE}" == "yes" ]] ; then
-          smsDeleteMessage ${MODEM_URL} ${message%% *}
+
+if [[ "${PHONE}" == "" ]] ; then
+  if message_string=$(smsFetchMessages ${MODEM_URL}) ; then 
+    IFS='|' read -ra message_array <<<"${message_string}"
+    for message in "${message_array[@]}" ; do
+      echo "${message}"
+      if [[ "${EXPUNGE}" == "yes" ]] ; then
+        if ! smsDeleteMessage ${MODEM_URL} ${message%% *} ; then
+          echo "${MY_NAME}: error $? whilst expunging message ${message%% *}" >&2
         fi
-      done
-    fi
+      fi
+    done
   else
-    smsSendMessage ${MODEM_URL} ${PHONE} "${MESSAGE}"
+    echo "${MY_NAME}: fetch messages failed with error $?" >&2
+else
+  if ! smsSendMessage ${MODEM_URL} ${PHONE} "${MESSAGE}" ; then
+    echo "${MY_NAME}: send message failed with error $?" >&2
   fi
-  if [[ "${DAEMON}" == "" ]] ; then exit 0 ; fi
-  sleep ${DAEMON}
-done
+fi

@@ -1,37 +1,38 @@
 # NAME
 
-sms - send and receive SMS messages using Huawei E3372 LTE modem
+**sms** - send and receive SMS messages using Huawei E3372 LTE modem.
 
 # USAGE
 
 1. **sms** **-h**
-2. **sms** [**-d** *interval*] [**-e**] [**-m** *modem*]
-3. **sms** [**-m** *modem*] **phone** **message**
+2. **sms** [**-e**] [**-m** *modem*] **phone** **message**
 
 # DESCRIPTION
 
 Usage (1) displays a help message and reports the value of any inbuilt
-defaults.
+program defaults.
 
-Usage (2) ('read' mode) outputs a list of unread messages from the
-internally configured default modem or, with the **-m** option, from
-*modem*. The **-e** option can be used to expunge read messages.
+Usage (2) interacts with the internally configured modem (if one has
+been specified) or with *modem* if the **-m** option is used.
 
-The **-d** option can be used to daemonise the listening process so
-that the selected modem is polled every *interval* seconds. A
-daemonised listener always expunges read messages.
+If **phone** and **message** are supplied then an attempt is made to
+send **message** to **phone**. If the attempt fails than a diagnostic
+message is written to stderr.
+
+If neither **phone** nor **message** are supplied, then an attempt is
+made to retrieve unread messages from the selected modem and to list
+them on standard output. If the modem connection attempt fails than a
+diagnostic message is written to stderr.
 
 Each line in any ouput message list has the form:
 
 *message_id* *phone* *message*
 
-Where *message_id* is the modem's internal message identifier; *phone*
-is the telephone number of the message sender; and *message* is the
+Where *message_id* is the modem's internal message identifier, *phone*
+is the telephone number of the message sender, and *message* is the
 text of the message.
 
-Usage (3) ('send' mode) attempts to send *message* to the the specified
-*phone* number using the default modem or, with the **-m** option, from
-*modem*.
+The **-e** option can be used to expunge read messages.
 
 # AUTHOR
 
