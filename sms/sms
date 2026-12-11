@@ -128,15 +128,15 @@ if [[ "${PHONE}" == "" ]] ; then
       echo "${message}"
       if [[ "${EXPUNGE}" == "yes" ]] ; then
         if ! smsDeleteMessage ${MODEM_URL} ${message%% *} ; then
-          echo "${MY_NAME}: error deleting message ${message%% *} from modem ($?)" >&2
+          [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error deleting message ${message%% *} from modem ($?)" >&2
         fi
       fi
     done
   else
-    echo "${MY_NAME}: error fetching messages from modem ($?)" >&2
+    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error fetching messages from modem ($?)" >&2
   fi
 else
   if ! smsSendMessage ${MODEM_URL} ${PHONE} "${MESSAGE}" ; then
-    echo "${MY_NAME}: error sending message to modem ($?)"
+    [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: error sending message to modem ($?)"
   fi
 fi
