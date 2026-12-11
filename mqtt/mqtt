@@ -158,5 +158,5 @@ IFS= read -r line
 if processCommand -v "${line}" ; then
   echo $(processCommand "${line}")
 else
-  [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: command validation error $?"
+  [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: command validation error $?" >&2
 fi
