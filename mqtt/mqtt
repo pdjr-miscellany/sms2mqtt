@@ -33,6 +33,8 @@ ACCEPT_FROM["+447786528092"]=1
 # SMS command codes and associated MQTT topics.
 #
 declare -A COMMANDS
+COMMANDS["TANK"]="report/tank_status"
+
 declare -A ABBREVIATED_COMMANDS
 
 ########################################################################
@@ -43,6 +45,7 @@ STATES["1"]="1"
 STATES["ON"]="1"
 STATES["0"]="0"
 STATES["OFF"]="0"
+STATES["REPORT"]="1"
 
 ########################################################################
 # Option defaults
@@ -151,8 +154,9 @@ processCommand() {
   return 0
 }
 
-while IFS= read -r line ; do
-  if processCommand -v "${line}" ; then
-    echo $(processCommand "${line}")
-  fi
-done
+IFS= read -r line
+if processCommand -v "${line}" ; then
+  echo $(processCommand "${line}")
+else
+  [[ "${VERBOSE}" == "yes" ]] && echo "${MY_NAME}: command validation error $?"
+fi

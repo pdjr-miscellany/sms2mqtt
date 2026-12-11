@@ -9,7 +9,6 @@
 ########################################################################
 # Option defaults
 #
-DAEMON=
 EXPUNGE=no
 MESSAGE=
 MODEM=http://192.168.3.1
@@ -19,16 +18,6 @@ MY_NAME=$(basename ${0})
 
 while [ "${1}" != "" ] ; do
   case ${1} in
-    --daemon | -d)
-      shift
-      if [[ ${1} =~ ^[0-9]+$ ]] ; then
-        DAEMON=${1}
-        EXPUNGE=yes
-      else
-        echo "${MY_NAME}: invalid argument to daemon"
-        exit 1
-      fi
-      ;;
     --expunge | -e)
       EXPUNGE=yes
       ;;
@@ -132,7 +121,6 @@ smsSendMessage() {
 
 ########################################################################
 #
-
 if [[ "${PHONE}" == "" ]] ; then
   if message_string=$(smsFetchMessages ${MODEM_URL}) ; then 
     IFS='|' read -ra message_array <<<"${message_string}"
@@ -140,14 +128,15 @@ if [[ "${PHONE}" == "" ]] ; then
       echo "${message}"
       if [[ "${EXPUNGE}" == "yes" ]] ; then
         if ! smsDeleteMessage ${MODEM_URL} ${message%% *} ; then
-          echo "${MY_NAME}: error $? whilst expunging message ${message%% *}" >&2
+          echo "${MY_NAME}: error deleting message ${message%% *} from modem ($?)" >&2
         fi
       fi
     done
   else
-    echo "${MY_NAME}: fetch messages failed with error $?" >&2
+    echo "${MY_NAME}: error fetching messages from modem ($?)" >&2
+  fi
 else
   if ! smsSendMessage ${MODEM_URL} ${PHONE} "${MESSAGE}" ; then
-    echo "${MY_NAME}: send message failed with error $?" >&2
+    echo "${MY_NAME}: error sending message to modem ($?)"
   fi
 fi
